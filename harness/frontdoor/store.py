@@ -78,6 +78,10 @@ class Store:
         with self._lock:
             return self._db.execute(sql, args).fetchone()
 
+    def _many(self, sql: str, args: tuple) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._db.execute(sql, args).fetchall()
+
     def _run(self, sql: str, args: tuple) -> int:
         with self._lock:
             return self._db.execute(sql, args).rowcount
@@ -118,8 +122,9 @@ class Store:
         """Insert a new order. False if this run already has this order_id (a repeat)."""
         now = time.time()
         return 1 == self._run(
-            "INSERT OR IGNORE INTO orders (order_key, order_id, run_id, kind, product_id, order_json, answer_json,"
-            " state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)",
+            "INSERT INTO orders (order_key, order_id, run_id, kind, product_id, order_json, answer_json,"
+            " state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)"
+            " ON CONFLICT(order_key) DO NOTHING",   # a repeat is ignored; a missing field still raises
             (
                 self.order_key(order.get("run_id"), order["order_id"]),
                 order["order_id"],
@@ -157,8 +162,9 @@ class Store:
     def add_delivery(self, request_key: str, run_id: str | None, request: dict[str, Any],
                      answer: dict[str, Any], received_at: float) -> None:
         self._run(
-            "INSERT OR IGNORE INTO deliveries (request_key, request_id, run_id, product_id, kind, virtual_now,"
-            " payload_json, answer_json, version, received_at, answered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO deliveries (request_key, request_id, run_id, product_id, kind, virtual_now,"
+            " payload_json, answer_json, version, received_at, answered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(request_key) DO NOTHING",
             (
                 request_key,
                 request["request_id"],
@@ -173,6 +179,19 @@ class Store:
                 time.time(),
             ),
         )
+
+    # ---- after a restart -------------------------------------------------------------
+    def interrupted_orders(self, run_id: str) -> list[dict[str, Any]]:
+        """Orders of this run that were mid-way (not live, not failed) when the process stopped."""
+        rows = self._many("SELECT * FROM orders WHERE run_id = ? AND state IN"
+                          " ('queued', 'discovering', 'building', 'testing', 'deploying') ORDER BY created_at", (run_id,))
+        return [dict(r) for r in rows]
+
+    def unfinished_deliveries(self, run_id: str) -> list[dict[str, Any]]:
+        """Deliveries of this run answered 'deferred' for time whose background work never finished."""
+        rows = self._many("SELECT * FROM deliveries WHERE run_id = ? AND final_json IS NULL"
+                          " AND answer_json LIKE '%still working, will finish in the background%'", (run_id,))
+        return [dict(r) for r in rows]
 
     def finish_delivery(self, request_key: str, final: dict[str, Any]) -> None:
         """Record how a deferred delivery ended. The first answer stays what repeats get."""

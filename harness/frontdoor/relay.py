@@ -23,6 +23,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+from datetime import datetime
 from collections import OrderedDict
 from typing import Any
 
@@ -34,6 +36,7 @@ log = logging.getLogger("harness.relay")
 POLLERS = 3            # the relay allows at most 4 waiting polls
 WAIT_S = 25            # the longest wait the relay accepts
 MAX_OUTPUT = 64 * 1024
+REPLY_MARGIN_S = 4.0   # time for endpoint_reply to reach Sim Hours before the item's deadline
 ORDER_FIELDS = ("order_id", "run_id", "kind", "product_id", "client_name", "request_text",
                 "world", "virtual_now", "model_gateway")
 
@@ -100,14 +103,39 @@ class Relay:
                 continue
             if message_id in self.working:  # already being handled by another poller
                 continue
-            try:
-                await self.client.call("endpoint_inbox_ack", {"message_id": message_id})
-            except Exception as exc:
-                log.warning("relay ack %s refused: %s", message_id, exc)
+            if not await self._ack(message_id):
                 continue
             task = asyncio.create_task(self._handle(item))
             self.working[message_id] = task
             task.add_done_callback(lambda _t, m=message_id: self.working.pop(m, None))
+
+    async def _ack(self, message_id: str) -> bool:
+        """Claim an item. The relay sometimes fails transiently, so retry quickly: an item that is
+        not acknowledged comes back only after 30 s, too late for describe or submit_order."""
+        for attempt, wait_s in enumerate((0, 0.5, 1.5)):
+            await asyncio.sleep(wait_s)
+            try:
+                await self.client.call("endpoint_inbox_ack", {"message_id": message_id})
+                return True
+            except Exception as exc:
+                log.warning("relay ack %s failed (attempt %d): %s", message_id, attempt + 1, exc)
+        return False
+
+    @staticmethod
+    def _time_left(item: dict[str, Any]) -> float | None:
+        """Seconds until the item's deadline, minus a margin for the reply to travel back."""
+        deadline = item.get("deadline")
+        try:
+            if isinstance(deadline, str) and deadline:
+                left = datetime.fromisoformat(deadline.replace("Z", "+00:00")).timestamp() - time.time()
+            elif isinstance(item.get("deadline_ms"), (int, float)) and isinstance(item.get("sent_at"), str):
+                sent = datetime.fromisoformat(item["sent_at"].replace("Z", "+00:00")).timestamp()
+                left = sent + item["deadline_ms"] / 1000 - time.time()
+            else:
+                return None
+        except ValueError:
+            return None
+        return left - REPLY_MARGIN_S
 
     async def _handle(self, item: dict[str, Any]) -> None:
         message_id, kind = item["message_id"], item.get("kind", "call")
@@ -152,11 +180,13 @@ class Relay:
         if tool == "order_status":
             return await self.door.order_status(args["order_id"])
         if tool == "deliver":
+            if not args.get("product_id") or not args.get("request_id"):
+                raise ToolError("bad_request", "deliver needs product_id and request_id")
             return await self.door.deliver({
-                "product_id": args.get("product_id"), "request_id": args.get("request_id"),
-                "kind": args.get("kind"), "virtual_now": args.get("virtual_now"),
+                "product_id": args["product_id"], "request_id": args["request_id"],
+                "kind": args.get("kind") or "unknown", "virtual_now": args.get("virtual_now"),
                 "payload": args.get("payload") or {},
-            })
+            }, budget_s=self._time_left(item))
         raise ToolError("unknown_tool", f"unknown tool {tool!r}")
 
     async def _probe(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -168,22 +198,24 @@ class Relay:
         return {"status": 404, "body": {"error": f"no endpoint {path}"}}
 
     async def _webhook(self, item: dict[str, Any]) -> dict[str, Any]:
-        """An app webhook. Answer at once (the world wants 2xx within 10 s); act in the background."""
+        """An app webhook. Answer at once (the world wants 2xx within 10 s); act in the background.
+        Live relay items carry run_id null, so the product is the open run's (finding A-3). The
+        webhook is remembered as seen only once it has a product to go to, so a retry is not lost."""
         event = _find(item, "body", "event", "data") or {}
         if isinstance(event, str):
             event = json.loads(event)
         event.setdefault("type", item.get("type"))
-        run_id = item.get("run_id")
+        run_id = item.get("run_id") or self.door.current_run
         product_id = _find(item, "product_id", "app_id") or (
             self.store.product_for_run(run_id) if self.store is not None and run_id else None)
+        if self.fleet is None or not product_id:
+            raise ToolError("unknown_product", f"no product for run {run_id}")
         webhook_id = _find(item, "webhook_id", "webhook-id") or item["message_id"]
         key = f"app:{product_id}:{webhook_id}"
         if self.store is not None:
             if self.store.seen_message(key):
                 return {}
             self.store.remember_message(key, "relay:webhook", 200, "application/json", json.dumps(event).encode())
-        if self.fleet is None or not product_id:
-            raise ToolError("unknown_product", f"no product for run {run_id}")
         log.info("relay webhook %s for %s: %s", webhook_id, product_id, event.get("type"))
         task = asyncio.create_task(self.fleet.webhook(product_id, event))
         self.background.add(task)

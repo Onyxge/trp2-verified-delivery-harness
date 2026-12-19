@@ -103,7 +103,7 @@ async def test_call_health_probe_repeat_unknown_and_webhook(setup):
 
     deliver = {"tool": "deliver", "args": {"product_id": "p-live", "request_id": "r1", "kind": "ticket.created",
                                             "payload": {"ticket_id": "TK-1"}}}
-    webhook = {"kind": "webhook", "run_id": "run-1", "type": "approval.decided", "webhook_id": "wh1",
+    webhook = {"kind": "webhook", "run_id": None, "type": "approval.decided", "webhook_id": "wh1",   # live items carry run_id null
                "body": {"type": "approval.decided", "data": {"approval_id": "ap_1"}}}
     await fake.queue.put({"message_id": "m1", "run_id": "run-1", "kind": "call", **deliver})
     await fake.queue.put({"message_id": "m2", "kind": "health", "tool": "describe", "args": {}})

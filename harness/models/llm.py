@@ -49,6 +49,7 @@ class Claude:
     usage: dict[str, dict[str, int]] = field(default_factory=lambda: defaultdict(lambda: defaultdict(int)))
     max_parallel: int = 8
     fallbacks: list[str] = field(default_factory=list)   # tried in order when a model stays rate-limited or down
+    guard: Any = None                                      # RunGuard: the run's budget and kill switch
 
     def __post_init__(self):
         self._http = httpx.AsyncClient(timeout=120)
@@ -83,38 +84,43 @@ class Claude:
     async def _call(self, body: dict[str, Any], usage: dict | None, attempts: int) -> dict[str, Any]:
         headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
         delay = 2.0
-        async with self._gate:
-            for attempt in range(attempts):
-                last = attempt == attempts - 1
-                try:
+        for attempt in range(attempts):
+            last = attempt == attempts - 1
+            if self.guard is not None:
+                self.guard.before_model_call()          # raises RunStopped: budget spent or kill switch on
+            try:
+                async with self._gate:                  # a slot only for the request, never for the backoff
                     r = await self._http.post(f"{self.base_url}/v1/messages", headers=headers, json=body)
-                except httpx.TransportError as exc:
-                    if last:
-                        raise _Unavailable(f"network: {exc}") from exc
-                    log.warning("model network error %s; retry in %.0fs", exc, delay)
-                else:
-                    if r.status_code == 200:
-                        data = r.json()
-                        u = data.get("usage", {})
-                        bucket = self.usage[body["model"]]
-                        bucket["calls"] += 1
-                        bucket["input_tokens"] += u.get("input_tokens", 0)
-                        bucket["output_tokens"] += u.get("output_tokens", 0)
-                        if usage is not None:   # the caller's own tally (one stage, one delivery)
-                            mine = usage.setdefault(body["model"], {"calls": 0, "input_tokens": 0, "output_tokens": 0})
-                            mine["calls"] += 1
-                            mine["input_tokens"] += u.get("input_tokens", 0)
-                            mine["output_tokens"] += u.get("output_tokens", 0)
-                        return data
-                    if r.status_code == 404:  # the model is gone from the provider: try the next one
-                        raise _Unavailable(f"HTTP 404: {r.text[:120]}")
-                    if r.status_code not in RETRY:
-                        raise RuntimeError(f"model HTTP {r.status_code}: {r.text[:300]}")
-                    if last:
-                        raise _Unavailable(f"HTTP {r.status_code}")
-                    log.warning("model %s HTTP %s; retry in %.0fs", body["model"], r.status_code, delay)
-                await asyncio.sleep(delay)
-                delay = min(delay * 2, 30)
+            except httpx.TransportError as exc:
+                if last:
+                    raise _Unavailable(f"network: {exc}") from exc
+                log.warning("model network error %s; retry in %.0fs", exc, delay)
+            else:
+                if r.status_code == 200:
+                    data = r.json()
+                    u = data.get("usage", {})
+                    tin, tout = u.get("input_tokens", 0), u.get("output_tokens", 0)
+                    bucket = self.usage[body["model"]]
+                    bucket["calls"] += 1
+                    bucket["input_tokens"] += tin
+                    bucket["output_tokens"] += tout
+                    if usage is not None:   # the caller's own tally (one stage, one delivery)
+                        mine = usage.setdefault(body["model"], {"calls": 0, "input_tokens": 0, "output_tokens": 0})
+                        mine["calls"] += 1
+                        mine["input_tokens"] += tin
+                        mine["output_tokens"] += tout
+                    if self.guard is not None:
+                        self.guard.charge(body["model"], tin, tout)
+                    return data
+                if r.status_code == 404:  # the model is gone from the provider: try the next one
+                    raise _Unavailable(f"HTTP 404: {r.text[:120]}")
+                if r.status_code not in RETRY:
+                    raise RuntimeError(f"model HTTP {r.status_code}: {r.text[:300]}")
+                if last:
+                    raise _Unavailable(f"HTTP {r.status_code}")
+                log.warning("model %s HTTP %s; retry in %.0fs", body["model"], r.status_code, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30)
         raise AssertionError("unreachable")
 
 

@@ -12,6 +12,7 @@ var/state/products.json so a restarted harness serves the same live versions.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -29,6 +30,7 @@ class Fleet:
         self.llm, self.desk_model = llm, desk_model
         self.ledger = ledger
         self.registry_path = state_dir / "products.json"
+        self.state_dir = state_dir / "product_state"      # approvals, waiting cases, money moved (saved)
         self.versions: dict[tuple[str, str], Desk] = {}
         self.live: dict[str, Desk] = {}
         self.states: dict[str, ProductState] = {}
@@ -39,10 +41,13 @@ class Fleet:
     def deploy(self, product_id: str, version: str, mold: dict[str, Any], world: dict[str, Any],
                fresh: bool = False) -> Desk:
         """fresh=True: a new product (new run) starts with no approvals or pending cases."""
+        path = self.state_dir / f"{product_id}.json"
         if fresh:
-            self.states[product_id] = ProductState(product_id)
+            self.states[product_id] = ProductState(product_id, path=path)
+            self.states[product_id].save()
             self._registry[product_id] = {"versions": {}, "live": None}
-        state = self.states.setdefault(product_id, ProductState(product_id))
+        state = self.states.get(product_id) or ProductState.load(product_id, path)
+        self.states[product_id] = state
         desk = Desk(self.llm, self.desk_model, product_id, version, mold, world["mcp_url"], world["app_token"], state)
         self.versions[(product_id, version)] = desk
         self.secrets[product_id] = world.get("webhook_secret")
@@ -51,6 +56,16 @@ class Fleet:
         self._save()
         log.info("deployed %s %s", product_id, version)
         return desk
+
+    async def health(self, product_id: str, version: str) -> dict[str, Any]:
+        """A version is healthy when it can reach the client's live services with its token and
+        sees their tools. Traffic is switched only to a healthy version."""
+        desk = self.versions[(product_id, version)]
+        try:
+            tools = await asyncio.wait_for(desk.world.tools(), timeout=30)
+            return {"healthy": bool(tools), "tools": len(tools)}
+        except Exception as exc:
+            return {"healthy": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
 
     def switch(self, product_id: str, version: str) -> None:
         self.live[product_id] = self.versions[(product_id, version)]
@@ -87,7 +102,12 @@ class Fleet:
             return
         kind, data = event.get("type"), event.get("data") or {}
         if kind == "approval.decided":
-            await desk.on_approval(data)
+            resumed = await desk.on_approval(data)
+            if resumed and self.ledger is not None:
+                self.ledger.write(product_id, {"stage": "resume", "version": desk.version,
+                                               "request_id": resumed.get("request_id"), "approval_id": resumed.get("approval_id"),
+                                               "status": resumed.get("status"), "seconds": resumed.get("seconds"),
+                                               "usage": resumed.get("usage"), "routed_to": resumed.get("model")})
         else:
             log.info("webhook %s for %s noted", kind, product_id)
 

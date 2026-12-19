@@ -27,6 +27,8 @@ from harness.frontdoor.service import FrontDoor
 from harness.frontdoor.signing import SignatureError, sign, verify
 from harness.frontdoor.store import Store
 
+MAX_BODY = 4 * 1024 * 1024   # the SDK's own cap; applied before the signature check
+
 log = logging.getLogger("harness.frontdoor")
 
 SIGNED_PATHS = ("/mcp",)
@@ -100,6 +102,18 @@ def build_mcp(door: FrontDoor, app_webhook=None) -> MCPServer:
             return JSONResponse({"error": "bad token"}, status_code=403)
         return JSONResponse(await door.retry_order(request.path_params["order_id"]))
 
+    @mcp.custom_route("/admin/kill/{run_id}", methods=["POST"])
+    async def admin_kill(request: Request) -> Response:
+        """The kill switch for one run. Local only (no X-Forwarded-For = not via the tunnel)."""
+        import os
+        if request.headers.get("x-forwarded-for") or request.client.host not in ("127.0.0.1", "::1"):
+            return JSONResponse({"error": "local only"}, status_code=403)
+        if request.headers.get("x-admin-token") != os.environ.get("HARNESS_ADMIN_TOKEN", "\0"):
+            return JSONResponse({"error": "bad token"}, status_code=403)
+        if door.guard is None:
+            return JSONResponse({"error": "no run guard"}, status_code=409)
+        return JSONResponse(door.guard.kill(request.path_params["run_id"], "operator, via /admin/kill"))
+
     if app_webhook is not None:
         @mcp.custom_route("/apps/{product_id}/webhook", methods=["POST"])
         async def app_webhook_route(request: Request) -> Response:
@@ -125,19 +139,26 @@ class SignedMessages:
         if scope["type"] != "http" or not scope["path"].rstrip("/").endswith(SIGNED_PATHS):
             return await self.app(scope, receive, send)
 
-        body = b""
-        more = True
+        chunks, size, more = [], 0, True
         while more:
             message = await receive()
-            body += message.get("body", b"")
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > MAX_BODY:   # read nothing more before the signature is known to be good (finding A-5)
+                return await _send_json(send, 413, {"error": {"code": "too_large", "message": f"body over {MAX_BODY} bytes"}})
+            chunks.append(chunk)
             more = message.get("more_body", False)
+        body = b"".join(chunks)
 
-        headers = {k.decode().lower(): v.decode() for k, v in scope["headers"]}
+        try:
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        except UnicodeDecodeError:  # cannot happen with latin-1, kept as a guard
+            return await _send_json(send, 400, {"error": {"code": "bad_headers", "message": "unreadable headers"}})
         webhook_id = headers.get("webhook-id")
         if self.secret:
             try:
                 verify(self.secret, webhook_id, headers.get("webhook-timestamp"), headers.get("webhook-signature"), body)
-            except SignatureError as exc:
+            except (SignatureError, ValueError, UnicodeError, TypeError) as exc:
                 log.warning("refused unsigned or badly signed call: %s", exc)
                 return await _send_json(send, 401, {"error": {"code": "bad_signature", "message": str(exc)}})
 

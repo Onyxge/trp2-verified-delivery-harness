@@ -12,4 +12,6 @@ export HARNESS_DESK_MODEL="${HARNESS_DESK_MODEL:-nvidia/nemotron-3-ultra-550b-a5
 export HARNESS_DISCOVERY_MODEL="${HARNESS_DISCOVERY_MODEL:-z-ai/glm-5.3:free}"
 export HARNESS_MODEL_FALLBACKS="${HARNESS_MODEL_FALLBACKS:-nvidia/nemotron-3-ultra-550b-a55b:free,z-ai/glm-5.3:free,google/gemma-4-31b-it:free}"
 export HARNESS_LLM_PARALLEL=4
+# local-only operator routes (/admin/retry, /admin/kill) need this token; it never leaves the machine
+[ -f var/state/admin_token ] && export HARNESS_ADMIN_TOKEN="$(cat var/state/admin_token)"
 exec uv run python -m harness

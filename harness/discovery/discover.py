@@ -91,8 +91,17 @@ def check_mold(mold: Any) -> list[str]:
     if not isinstance(mold, dict):
         return ["the mold must be a JSON object"]
     problems = []
-    if not isinstance(mold.get("approval"), dict):
+    approval = mold.get("approval")
+    if not isinstance(approval, dict):
         problems.append("approval must be an object with limit_minor (integer or null)")
+    else:
+        raw = approval.get("limit_minor")
+        if isinstance(raw, float) and raw.is_integer():
+            approval["limit_minor"] = int(raw)            # 25000.0 -> 25000
+        elif isinstance(raw, str) and raw.strip().isdigit():
+            approval["limit_minor"] = int(raw.strip())    # "25000" -> 25000
+        elif raw is not None and (isinstance(raw, bool) or not isinstance(raw, int)):
+            problems.append("approval.limit_minor must be a whole number of minor units (cents), or null if there is no limit")
     if not isinstance(mold.get("delivery_kinds"), dict) or not mold.get("delivery_kinds"):
         problems.append("delivery_kinds must be a non-empty object")
     rules = mold.get("rules")

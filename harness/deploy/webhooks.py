@@ -29,12 +29,14 @@ def make_app_webhook(fleet: Fleet, store: Store):
         body = await request.body()
         h = request.headers
         secret = fleet.secrets.get(product_id)
-        if secret:
-            try:
-                verify(secret, h.get("webhook-id"), h.get("webhook-timestamp"), h.get("webhook-signature"), body)
-            except SignatureError as exc:
-                log.warning("app webhook for %s refused: %s", product_id, exc)
-                return JSONResponse({"error": str(exc)}, status_code=401)
+        if not secret:   # no secret to check against: refuse rather than trust an unsigned event (finding A-6)
+            log.warning("app webhook for %s refused: no webhook secret for this product", product_id)
+            return JSONResponse({"error": "no webhook secret for this product"}, status_code=401)
+        try:
+            verify(secret, h.get("webhook-id"), h.get("webhook-timestamp"), h.get("webhook-signature"), body)
+        except (SignatureError, ValueError, UnicodeError, TypeError) as exc:
+            log.warning("app webhook for %s refused: %s", product_id, exc)
+            return JSONResponse({"error": str(exc)}, status_code=401)
         webhook_id = h.get("webhook-id") or ""
         key = f"app:{product_id}:{webhook_id}"
         if webhook_id and store.seen_message(key):

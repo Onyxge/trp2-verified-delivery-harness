@@ -16,13 +16,15 @@ version switch never loses a case that is waiting for a person.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any
 
-from app_kit.guards import idempotency_key, money_allowed, once_per_case
+from app_kit.guards import _minor, idempotency_key, money_allowed, money_amount, once_per_case
 from harness.models.llm import Claude, Finish, Tool, run_agent
 from harness.world.client import WorldClient
 
@@ -61,13 +63,34 @@ MOLD:
 
 @dataclass
 class ProductState:
-    """What all versions of one product share."""
+    """What all versions of one product share. Saved to disk on every change, so a restart in the
+    middle of a run keeps its approvals, waiting cases and the money each case has moved."""
 
     product_id: str
     approvals: dict[str, dict[str, Any]] = field(default_factory=dict)   # approval_id -> decision event
     pending: dict[str, dict[str, Any]] = field(default_factory=dict)     # approval_id -> waiting request
     seen_events: set[str] = field(default_factory=set)
     money_done: dict[str, str] = field(default_factory=dict)              # case+tool -> request that did it
+    money_moved: dict[str, int] = field(default_factory=dict)             # case -> minor units moved so far
+    path: Path | None = None
+
+    def save(self) -> None:
+        if self.path is None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps({
+            "product_id": self.product_id, "approvals": self.approvals, "pending": self.pending,
+            "seen_events": sorted(self.seen_events), "money_done": self.money_done,
+            "money_moved": self.money_moved}, default=str))
+
+    @classmethod
+    def load(cls, product_id: str, path: Path) -> "ProductState":
+        if not path.exists():
+            return cls(product_id, path=path)
+        saved = json.loads(path.read_text())
+        return cls(product_id, approvals=saved.get("approvals", {}), pending=saved.get("pending", {}),
+                   seen_events=set(saved.get("seen_events", [])), money_done=saved.get("money_done", {}),
+                   money_moved={k: int(v) for k, v in saved.get("money_moved", {}).items()}, path=path)
 
 
 def _find(obj: Any, key: str) -> Any:
@@ -94,10 +117,20 @@ class Desk:
         self.world = WorldClient(world_url, app_token, retries=8)   # rides out a 503 outage (~45 s)
         self.state = state
         self._specs: list[dict[str, Any]] | None = None
+        self._resuming: set[str] = set()   # approvals whose case is being resumed right now
 
     @property
     def limit(self) -> int | None:
-        return (self.mold.get("approval") or {}).get("limit_minor")
+        """The approval limit in minor units. A limit the code cannot read is treated as 0, so every
+        payment then needs a person's approval (fail safe), never as no limit."""
+        raw = (self.mold.get("approval") or {}).get("limit_minor")
+        if raw is None:
+            return None
+        try:
+            return _minor(raw, "limit_minor")
+        except ValueError:
+            log.warning("%s %s: unreadable approval limit %r; every payment needs approval", self.product_id, self.version, raw)
+            return 0
 
     async def handle(self, request: dict[str, Any]) -> dict[str, Any]:
         """The answer, plus "_meta" (model usage, seconds) that the fleet writes to the ledger and strips."""
@@ -113,21 +146,44 @@ class Desk:
         ids = sorted((k, str(v)) for k, v in (request.get("payload") or {}).items() if k.endswith("_id"))
         return json.dumps(ids) if ids else request["request_id"]
 
-    async def on_approval(self, event: dict[str, Any]) -> None:
-        """approval.decided: record it once; resume the case that waits for it."""
+    async def on_approval(self, event: dict[str, Any]) -> dict[str, Any] | None:
+        """approval.decided: record it once; resume the case that waits for it. If the resume fails
+        (a model outage), the case goes back to waiting and is retried, never dropped (finding B-4)."""
         approval_id = str(event.get("approval_id"))
-        if approval_id in self.state.approvals:
+        if approval_id in self._resuming or (approval_id in self.state.approvals and approval_id not in self.state.pending):
             log.info("duplicate decision for approval %s ignored", approval_id)
-            return
+            return None
         self.state.approvals[approval_id] = event
-        waiting = self.state.pending.pop(approval_id, None)
+        self.state.save()
+        waiting = self.state.pending.get(approval_id)
         if not waiting:
-            return
+            return None
         task = ("Delivery (earlier deferred):\n" + json.dumps(waiting, indent=1, default=str) +
                 "\n\nUpdate: approval " + approval_id + f" was {event.get('decision')} by {event.get('by')} "
                 f"for amount {event.get('amount')} on subject {event.get('subject')}. Finish the case now under the rules.")
-        result = await self._run(waiting, task)
-        log.info("resumed %s after approval %s: %s", waiting.get("request_id"), approval_id, result.get("status"))
+        self._resuming.add(approval_id)
+        try:
+            return await self._resume(approval_id, waiting, task)
+        finally:
+            self._resuming.discard(approval_id)
+
+    async def _resume(self, approval_id: str, waiting: dict[str, Any], task: str) -> dict[str, Any]:
+        for attempt, wait_s in enumerate((0, 30, 120, 300)):
+            await asyncio.sleep(wait_s)
+            started = time.time()
+            try:
+                result = await self._run(waiting, task)
+            except Exception as exc:
+                log.warning("resume of %s after approval %s failed (attempt %d): %s",
+                            waiting.get("request_id"), approval_id, attempt + 1, exc)
+                continue
+            self.state.pending.pop(approval_id, None)
+            self.state.save()
+            log.info("resumed %s after approval %s: %s", waiting.get("request_id"), approval_id, result.get("status"))
+            return {"request_id": waiting.get("request_id"), "approval_id": approval_id, "status": result.get("status"),
+                    "usage": result.get("_usage", {}), "seconds": round(time.time() - started, 2), "model": self.model}
+        log.error("resume of %s after approval %s failed 4 times; the case stays waiting", waiting.get("request_id"), approval_id)
+        return {"request_id": waiting.get("request_id"), "approval_id": approval_id, "status": "still waiting"}
 
     # ---- one agent run with guarded tools -----------------------------------------
     async def _run(self, request: dict[str, Any], task: str) -> dict[str, Any]:
@@ -139,22 +195,34 @@ class Desk:
         def make_handler(spec: dict[str, Any]):
             name = spec["name"]
             props = spec.get("inputSchema", {}).get("properties", {})
+            # a money tool: its schema has an amount field, at the top or in a list of lines
+            money_tool = any("amount" in k.lower() for k in props) or any(
+                "amount" in k2.lower() for p in props.values() if isinstance(p, dict)
+                for k2 in ((p.get("items") or {}).get("properties") or {}))
 
             async def handler(args: dict[str, Any]) -> Any:
                 args = {k: v for k, v in args.items() if k != "idempotency_key"}
-                money = "amount" in props and "approval" not in name
+                money = money_tool and "approval" not in name
+                case = self.case_key(request)
                 if money:
-                    money_allowed(self.limit, self.state.approvals.values(), name, args, subjects)
-                    once_per_case(self.state.money_done, self.case_key(request), name, request["request_id"])
+                    amount = money_amount(args)
+                    if amount is None:
+                        raise ValueError(f"{name}: give the amount explicitly, in minor units")
+                    money_allowed(self.limit, self.state.approvals.values(), name, amount,
+                                  subjects | {str(args.get("order_id"))}, already=self.state.money_moved.get(case, 0))
+                    once_per_case(self.state.money_done, case, name, request["request_id"])
                 if "idempotency_key" in props:
                     args["idempotency_key"] = idempotency_key(self.product_id, request["request_id"], name, args)
                 out = await self.world.call(name, args)
                 if money:
-                    self.state.money_done[f"{self.case_key(request)}|{name}"] = request["request_id"]
+                    self.state.money_done[f"{case}|{name}"] = request["request_id"]
+                    self.state.money_moved[case] = self.state.money_moved.get(case, 0) + amount
+                    self.state.save()
                 if "request_approval" in name:
                     approval_id = _find(out, "approval_id") or _find(out, "id")
                     if approval_id:
                         self.state.pending[str(approval_id)] = request
+                        self.state.save()
                         asked_approval["yes"] = True
                 return out
 

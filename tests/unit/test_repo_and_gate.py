@@ -56,8 +56,10 @@ def test_gate_passes_real_guards_catches_every_planted_bug_and_finds_leaks(tmp_p
     record = run_gate(spec, MOLD, ROOT / "app_kit" / "guards.py", [tmp_path / "builder"])
     assert record["passed"], record["problems"]
     assert record["bugs_caught"] == record["bugs_total"] == len(PLANTED_BUGS)
-    assert all(c["runs"] == 5 for c in record["checks"] if c["id"].startswith(("MONEY", "ONCE")))
-    assert "R10" in record["coverage"] and "MONEY-2" in record["coverage"]["R10"]
+    assert all(c["runs"] == 5 for c in record["checks"] if c["id"].startswith(("MONEY", "RAIL-MONEY", "RAIL-ONCE")))
+    assert "MONEY-2" in record["coverage"]["R10"]["decision_checked_by"]      # the approval rule's decision
+    assert record["coverage"]["R1"]["decision_checked_by"] == []              # a rule whose decision is not checked
+    assert "R1" in record["behaviour_only_rules"] and "R10" not in record["behaviour_only_rules"]
 
     # a leaked canary in a builder's directory fails the gate
     canary = json.loads(spec.read_text())["canary"]

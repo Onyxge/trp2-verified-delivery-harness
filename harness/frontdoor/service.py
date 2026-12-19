@@ -24,6 +24,9 @@ from typing import Any, Protocol
 
 from harness.config import HARNESS_NAME, HARNESS_VERSION, Settings
 from harness.frontdoor.store import Store
+from harness.guiderails.run_guard import RunGuard
+
+DEFERRED_FOR_TIME = "accepted; still working, will finish in the background"
 
 log = logging.getLogger("harness.frontdoor")
 
@@ -62,18 +65,26 @@ class NoTraffic:
 
 
 class FrontDoor:
-    def __init__(self, settings: Settings, store: Store, back_office: BackOffice, traffic: Traffic):
+    def __init__(self, settings: Settings, store: Store, back_office: BackOffice, traffic: Traffic,
+                 guard: RunGuard | None = None):
         self.settings = settings
         self.store = store
         self.back_office = back_office
         self.traffic = traffic
+        self.guard = guard
         self._background: set[asyncio.Task] = set()
         self._in_flight: dict[str, asyncio.Future] = {}
         self.current_run: str | None = store.latest_run()   # deliveries belong to the latest run
+        if guard is not None:
+            guard.open_run(self.current_run)
 
     # ---- describe ---------------------------------------------------------------
     async def describe(self) -> dict[str, Any]:
-        answer: dict[str, Any] = {"contract_version": "1", "name": HARNESS_NAME, "version": HARNESS_VERSION}
+        answer: dict[str, Any] = {
+            "contract_version": "1", "name": HARNESS_NAME, "version": HARNESS_VERSION,
+            "harnesses": ["harness/discovery agent loop", "app_kit desk (runtime)", "build, gate, deploy: code"],
+            "models": sorted({self.settings.discovery_model, self.settings.desk_model}),
+        }
         if self.settings.repo_url:
             answer["repo_url"] = self.settings.repo_url
         return answer
@@ -101,11 +112,41 @@ class FrontDoor:
 
         if order.get("run_id"):
             self.current_run = order["run_id"]
+            if self.guard is not None:
+                self.guard.open_run(order["run_id"])
         log.info("submit_order accepted order_id=%s kind=%s product_id=%s", order_id, kind, product_id)
         task = asyncio.create_task(self._run_order(order, product_id))
         self._background.add(task)
         task.add_done_callback(self._background.discard)
         return answer
+
+    async def recover(self) -> dict[str, int]:
+        """After a restart: resume the open run's orders that were mid-way, and re-run its deliveries
+        whose background work died with the old process (review finding A-2). Both are safe to redo:
+        mark_build_complete returns its first result, and every side effect carries a stable key."""
+        run = self.current_run
+        if not run:
+            return {"orders": 0, "deliveries": 0}
+        orders = self.store.interrupted_orders(run)
+        for row in orders:
+            self.store.set_order_state(row["order_key"], "failed", note="interrupted by a restart; resuming")
+            order = json.loads(row["order_json"])
+            order["order_key"] = row["order_key"]
+            self.store.set_order_state(row["order_key"], "queued", note="resumed after a restart")
+            self._spawn(self._run_order(order, row["product_id"]))
+        deliveries = self.store.unfinished_deliveries(run)
+        for row in deliveries:
+            request = {"product_id": row["product_id"], "request_id": row["request_id"], "kind": row["kind"],
+                       "virtual_now": row["virtual_now"], "payload": json.loads(row["payload_json"] or "null") or {}}
+            work = asyncio.ensure_future(self.traffic.deliver(request))
+            work.add_done_callback(lambda t, k=row["request_key"]: self._record_late(k, t))
+        log.info("recovered run %s: %d orders resumed, %d deliveries re-run", run, len(orders), len(deliveries))
+        return {"orders": len(orders), "deliveries": len(deliveries)}
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
 
     async def retry_order(self, order_id: str) -> dict[str, Any]:
         """Operator action: run a stored, failed order again (logged in docs/problem-log.md)."""
@@ -139,7 +180,9 @@ class FrontDoor:
         return answer
 
     # ---- deliver ----------------------------------------------------------------
-    async def deliver(self, request: dict[str, Any]) -> dict[str, Any]:
+    async def deliver(self, request: dict[str, Any], budget_s: float | None = None) -> dict[str, Any]:
+        """budget_s: the time left before the caller's deadline (the relay item says it); the answer
+        comes before it, as 'deferred' if the work is not done."""
         request_id = request["request_id"]
         key = f"{self.current_run or '-'}:{request_id}"
         stored = self.store.get_delivery(key)
@@ -151,10 +194,15 @@ class FrontDoor:
         if key in self._in_flight:
             return await asyncio.shield(self._in_flight[key])
 
+        if self.guard is not None and self.guard.killed(self.current_run):
+            answer = {"request_id": request_id, "status": "rejected", "summary": "the run's kill switch is on; nothing was done"}
+            self.store.add_delivery(key, self.current_run, request, answer, time.time())
+            return answer
+
         first = asyncio.get_running_loop().create_future()
         self._in_flight[key] = first
         try:
-            answer = await self._deliver_once(key, request)
+            answer = await self._deliver_once(key, request, budget_s)
             first.set_result(answer)
             return answer
         except BaseException as exc:
@@ -163,20 +211,21 @@ class FrontDoor:
         finally:
             del self._in_flight[key]
 
-    async def _deliver_once(self, key: str, request: dict[str, Any]) -> dict[str, Any]:
+    async def _deliver_once(self, key: str, request: dict[str, Any], budget_s: float | None = None) -> dict[str, Any]:
         received_at = time.time()
+        budget = self.settings.deliver_budget_s if budget_s is None else max(1.0, min(budget_s, self.settings.deliver_budget_s))
         live = getattr(self.traffic, "live_version", None)
         serving = live(request["product_id"]) if callable(live) else None  # the version this request went to
         work = asyncio.ensure_future(self.traffic.deliver(request))
         try:
             # shield: if we answer "deferred", the work carries on in the background.
-            result = await asyncio.wait_for(asyncio.shield(work), timeout=self.settings.deliver_budget_s)
+            result = await asyncio.wait_for(asyncio.shield(work), timeout=budget)
             answer = self._answer(request, result)
         except asyncio.TimeoutError:
             answer = {
                 "request_id": request["request_id"],
                 "status": "deferred",
-                "summary": "accepted; still working, will finish in the background",
+                "summary": DEFERRED_FOR_TIME,
             }
             if serving:
                 answer["served_by_version"] = serving
