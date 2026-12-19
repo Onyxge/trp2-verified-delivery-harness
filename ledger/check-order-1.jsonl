@@ -1,0 +1,8 @@
+{"at": 1797430568.8094132, "order_id": "check-order-1", "stage": "discover", "seconds": 60.0, "questions": 8, "turns": 4, "usage": {"claude-sonnet-5-5": {"calls": 4, "input_tokens": 15692, "output_tokens": 3302}}}
+{"at": 1797430568.811082, "order_id": "check-order-1", "stage": "build", "version": "1.0.0"}
+{"at": 1797430568.811323, "order_id": "check-order-1", "stage": "gate", "version": "1.0.0", "passed": true, "problems": []}
+{"at": 1797430574.110695, "order_id": "check-order-1", "stage": "deploy", "version": "1.0.0", "world_answer": {"ok": true, "data": {"order_id": "check-order-1", "product_id": "check-order-1", "version": "1.0.0", "seq": 23, "repeat": false}, "error": null, "grade": null}}
+{"at": 1797430622.3807921, "order_id": "check-change-1", "stage": "discover", "seconds": 34.8, "questions": 3, "turns": 3, "usage": {"claude-sonnet-5-5": {"calls": 11, "input_tokens": 61607, "output_tokens": 5093}}}
+{"at": 1797430622.381263, "order_id": "check-change-1", "stage": "build", "version": "2.0.0"}
+{"at": 1797430622.3813581, "order_id": "check-change-1", "stage": "gate", "version": "2.0.0", "passed": true, "problems": []}
+{"at": 1797430629.9174411, "order_id": "check-change-1", "stage": "deploy", "version": "2.0.0", "world_answer": {"ok": true, "data": {"order_id": "check-change-1", "version": "2.0.0", "seq": 59}, "error": null, "grade": null}}

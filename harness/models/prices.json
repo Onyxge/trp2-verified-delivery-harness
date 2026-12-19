@@ -1,0 +1,9 @@
+{
+ "note": "List prices per million tokens, used to ESTIMATE cost from the token counts in ledger/ and the harness log. These are not bills. Free OpenRouter models (':free') cost 0. Sonnet 5.5 was billed through two routes: the Anthropic API directly (model id claude-sonnet-5-5) and OpenRouter's Anthropic-compatible endpoint (anthropic/claude-sonnet-5-5); both are priced at Anthropic's list price here.",
+ "source": "Anthropic model price table (claude-api reference, cached 2026-11-03): Claude Sonnet 5.5 $2.00 input / $10.00 output per 1M tokens. OpenRouter ':free' models: $0.",
+ "per_million_usd": {
+  "claude-sonnet-5-5": {"input": 2.0, "output": 10.0},
+  "anthropic/claude-sonnet-5-5": {"input": 2.0, "output": 10.0}
+ },
+ "free_suffix": ":free"
+}

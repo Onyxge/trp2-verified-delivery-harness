@@ -1,0 +1,14 @@
+{
+ "source": "GET https://openrouter.ai/api/v1/key (the key itself is not stored)",
+ "fetched_at": "2026-12-19T11:22:44Z",
+ "data": {
+  "label": "(key label withheld)",
+  "limit": 5,
+  "usage": 5.2300928,
+  "limit_remaining": 0,
+  "is_free_tier": false,
+  "usage_daily": 0,
+  "usage_weekly": 4.703822,
+  "usage_monthly": 5.2300928
+ }
+}

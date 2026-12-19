@@ -1,0 +1,15 @@
+{"at": 1797434043.030442, "order_id": "halden-order-1", "stage": "discover", "seconds": 184.8, "questions": 26, "turns": 11, "usage": {"claude-sonnet-5-5": {"calls": 11, "input_tokens": 98254, "output_tokens": 7834}}}
+{"at": 1797434043.030946, "order_id": "halden-order-1", "stage": "build", "version": "1.0.0"}
+{"at": 1797434043.031039, "order_id": "halden-order-1", "stage": "gate", "version": "1.0.0", "passed": true, "problems": []}
+{"at": 1797434048.912998, "order_id": "halden-order-1", "stage": "deploy", "version": "1.0.0", "world_answer": {"ok": true, "data": {"order_id": "halden-order-1", "product_id": "halden-order-1", "version": "1.0.0", "seq": 62, "repeat": false}, "error": null, "grade": null}}
+{"at": 1797434626.2865238, "order_id": "halden-change-1", "stage": "discover", "seconds": 187.7, "questions": 10, "turns": 5, "usage": {"anthropic/claude-sonnet-5-5": {"calls": 5, "input_tokens": 55000, "output_tokens": 8004}}}
+{"at": 1797434626.2876642, "order_id": "halden-change-1", "stage": "build", "version": "2.0.0"}
+{"at": 1797434626.287779, "order_id": "halden-change-1", "stage": "gate", "version": "2.0.0", "passed": true, "problems": []}
+{"at": 1797434634.197918, "order_id": "halden-change-1", "stage": "deploy", "version": "2.0.0", "world_answer": {"ok": true, "data": {"order_id": "halden-change-1", "version": "2.0.0", "seq": 359}, "error": null, "grade": null}}
+{"at": 1797436595.556642, "order_id": "halden-order-1", "stage": "discover", "seconds": 294.1, "questions": 38, "turns": 13, "usage": {"anthropic/claude-sonnet-5-5": {"calls": 13, "input_tokens": 125670, "output_tokens": 9168}}}
+{"at": 1797436595.558209, "order_id": "halden-order-1", "stage": "build", "version": "1.0.0"}
+{"at": 1797436595.558379, "order_id": "halden-order-1", "stage": "gate", "version": "1.0.0", "passed": false, "problems": ["mold has no rules", "mold names no delivery kinds"]}
+{"at": 1797436798.8263419, "order_id": "halden-order-1", "stage": "discover", "seconds": 68.4, "questions": 2, "turns": 4, "usage": {"anthropic/claude-sonnet-5-5": {"calls": 4, "input_tokens": 49317, "output_tokens": 5539}}}
+{"at": 1797436798.827318, "order_id": "halden-order-1", "stage": "build", "version": "1.0.0"}
+{"at": 1797436798.827467, "order_id": "halden-order-1", "stage": "gate", "version": "1.0.0", "passed": true, "problems": []}
+{"at": 1797436801.2889411, "order_id": "halden-order-1", "stage": "deploy", "version": "1.0.0", "world_answer": {"ok": true, "data": {"order_id": "halden-order-1", "product_id": "halden-order-1", "version": "1.0.0", "seq": 91, "repeat": false}, "error": null, "grade": null}}

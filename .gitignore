@@ -1,0 +1,21 @@
+# runtime state, product workdirs, hidden checks, local git remotes
+var/
+
+# secrets: real values live in ~/.config/trp2-harness/secrets.env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# course input documents (not ours to publish)
+Challenge-doc/
