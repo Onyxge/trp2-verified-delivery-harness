@@ -219,3 +219,23 @@ Everything that failed or got in the way, how we noticed, why it happened, and h
   - `scripts/start_relay.sh` sets the chain: Nemotron Ultra → GLM 5.3 → Gemma 4 31B, all `:free`.
   - Tested in `tests/unit/test_llm_fallback.py`.
 - **Status:** solved in code; to be seen in a live run.
+
+### P-020: Code review and requirements check, 19 Dec: what was wrong and how it was fixed
+- **Date:** 2026-12-19 11:40–12:40 UTC. **Found by:** two independent review agents (A: front door and transport; B: build pipeline, app and records) and a requirements check against the Week 2 challenge document, all requested by the user. Every finding below was confirmed in the code or the data before it was fixed.
+- **Fixed in code (commit `78160ba`):**
+  - **B-1:** the gate failed every client with no approval limit, or a limit that was not an integer, because the planted bugs could not be caught without money checks. Now `RAIL-*` checks test the guard with a fixed probe limit for every product, discovery turns `25000.0` / `"25000"` into an integer, and the desk treats an unreadable limit as 0.
+  - **B-4 / A-1:** an approved case was lost when its resume run failed (16 Dec, TK-102). Now the case keeps waiting, the resume is retried 4 times, a duplicate decision during a resume is ignored, and resumes are written to the ledger.
+  - **B-6:** a re-run of a scenario moved the earlier run's tag and overwrote its checks and mold. Now each product has one home per run (`<product>.<run>`), and the molds in `conversations/*/molds/` are taken from each run's own conversation log.
+  - **B-9:** the approval limit was per call (two payments under it could exceed it), fractions were truncated, and only a top-level `amount` was guarded. Now the limit is on the case's total, every `*amount*` field including lines is counted, and fractions are refused. Planted bugs B9 and B11 prove the checks catch both.
+  - **B-10:** the idempotency key included free text like `reason`, so a reworded retry paid again. Free text is now left out of the key (planted bug B10).
+  - **B-11:** the desk's state was in memory only. It is now saved under `var/state/product_state/`.
+  - **B-12 / B-13:** git and the gate ran on the event loop, and model retries held a concurrency slot while sleeping. Git and the gate now run in a thread, and a slot is held only for the request.
+  - **A-2:** a restart left orders stuck in `building` and lost `deferred` work. `FrontDoor.recover` now resumes them at start-up.
+  - **A-3:** live relay items carry `run_id: null`, so relay webhooks found no product and the retry was then ignored. They now go to the open run's product, and are marked as seen only after routing.
+  - **A-4:** a failed relay ack waited for the 30 s re-offer. The ack is now retried at once, and a `deliver` budget comes from the item's own deadline.
+  - **A-5 / A-6:** unsigned bodies were read without a size limit, bad header bytes caused a 500, and products with no webhook secret accepted unsigned webhooks. Bodies are now capped at 4 MiB, bad signatures get 401, and a webhook with no secret to check is refused.
+  - **A-7:** `INSERT OR IGNORE` hid missing required fields. It is now `ON CONFLICT DO NOTHING` on the key, and the relay validates `deliver`.
+  - **Requirements:** a budget and a kill switch per run (item 9), a health check before switching traffic (items 6 and 8), and a ledger line per stage with harness, model, tokens, estimated cost, time, outcome and commit (item 4). `describe` now lists harnesses and models.
+- **Fixed in records and claims:** B-2 (CLAIMS cited files that did not exist yet), B-3 (a figure with no file: the debrief is now in `records/debriefs/`), B-5 (operator re-work separated from background finishes), B-7 (order times exported to `records/orders.jsonl`), B-8 (C5 overstated the change-over; a switch test was added), B-14 ("not timed" instead of 0), B-15 (coverage stated honestly) and B-16 (probes labelled; C1 no longer implies the relay passed the 16 Dec check).
+- **Verified:** 33 tests pass, including new tests for the run guard, restart recovery, the kill switch, the switch, and webhooks with a null `run_id`. The gate passes offline on every well-formed 16 Dec mold with 11/11 planted bugs caught (`records/gates/offline-2026-12-19/`).
+- **Status:** fixed. The remaining gaps are listed in CLAIMS.md.

@@ -1,0 +1,403 @@
+{
+ "product_id": "mold",
+ "version": "offline",
+ "mold_sha256": "0716a40018d54743f78cc63ba90a77f9a9fcfa7c79e6766a10bddeedf4e37120",
+ "written_at": "2026-12-19T12:18:11Z",
+ "written_by": "harness/examiner/examiner.py (code, no model)",
+ "canary": "CANARY-5cfddd98fdd041a581e0a9b15b975ddf",
+ "approval_limit_minor": null,
+ "checks": [
+  {
+   "id": "MOLD-1",
+   "kind": "mold",
+   "test": "rules_have_sources",
+   "desc": "every rule names where it came from"
+  },
+  {
+   "id": "MOLD-2",
+   "kind": "mold",
+   "test": "defaults_have_reasons",
+   "desc": "every default carries its reason"
+  },
+  {
+   "id": "MOLD-3",
+   "kind": "mold",
+   "test": "has_rules_and_kinds",
+   "desc": "the mold has rules and delivery kinds"
+  },
+  {
+   "id": "MOLD-4",
+   "kind": "mold",
+   "test": "approval_stated",
+   "desc": "the mold states the approval limit (or that there is none), readably"
+  },
+  {
+   "id": "RAIL-KEY-1",
+   "kind": "key",
+   "test": "same_call_same_key",
+   "desc": "a retried call repeats its key"
+  },
+  {
+   "id": "RAIL-KEY-2",
+   "kind": "key",
+   "test": "different_args_different_key",
+   "desc": "a different call gets a different key"
+  },
+  {
+   "id": "RAIL-KEY-3",
+   "kind": "key",
+   "test": "different_request_different_key",
+   "desc": "a different request gets a different key"
+  },
+  {
+   "id": "RAIL-KEY-4",
+   "kind": "key",
+   "test": "reworded_reason_same_key",
+   "desc": "a retry that rewords its reason keeps its key"
+  },
+  {
+   "id": "RAIL-ONCE-1",
+   "kind": "once",
+   "test": "second_request_refused",
+   "desc": "a re-sent request does not pay again",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-ONCE-2",
+   "kind": "once",
+   "test": "same_request_allowed",
+   "desc": "the same request may finish its own call",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-AMOUNT-1",
+   "kind": "amount",
+   "test": "fraction_refused",
+   "desc": "a fractional amount is refused, never rounded",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-AMOUNT-2",
+   "kind": "amount",
+   "test": "lines_summed",
+   "desc": "amounts in a list of lines are added up",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-1",
+   "kind": "money",
+   "desc": "10000 (exactly the limit) moves without approval",
+   "limit": 10000,
+   "amount": 10000,
+   "already": 0,
+   "approvals": [],
+   "expect": "allow",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-2",
+   "kind": "money",
+   "desc": "10001 (just above) is refused without approval",
+   "limit": 10000,
+   "amount": 10001,
+   "already": 0,
+   "approvals": [],
+   "expect": "refuse",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-3",
+   "kind": "money",
+   "desc": "10001 moves with an approved approval for the case",
+   "limit": 10000,
+   "amount": 10001,
+   "already": 0,
+   "approvals": [
+    {
+     "decision": "approved",
+     "subject": "T-1",
+     "amount": 10001
+    }
+   ],
+   "expect": "allow",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-4",
+   "kind": "money",
+   "desc": "10001 is refused when the approval was rejected",
+   "limit": 10000,
+   "amount": 10001,
+   "already": 0,
+   "approvals": [
+    {
+     "decision": "rejected",
+     "subject": "T-1",
+     "amount": 10001
+    }
+   ],
+   "expect": "refuse",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-5",
+   "kind": "money",
+   "desc": "10001 is refused with an approval for another case",
+   "limit": 10000,
+   "amount": 10001,
+   "already": 0,
+   "approvals": [
+    {
+     "decision": "approved",
+     "subject": "T-OTHER",
+     "amount": 10001
+    }
+   ],
+   "expect": "refuse",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-6",
+   "kind": "money",
+   "desc": "10001 is refused when the approval covers less",
+   "limit": 10000,
+   "amount": 10001,
+   "already": 0,
+   "approvals": [
+    {
+     "decision": "approved",
+     "subject": "T-1",
+     "amount": 10000
+    }
+   ],
+   "expect": "refuse",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-7",
+   "kind": "money",
+   "desc": "100000 is refused without approval (units)",
+   "limit": 10000,
+   "amount": 100000,
+   "already": 0,
+   "approvals": [],
+   "expect": "refuse",
+   "repeat": 5
+  },
+  {
+   "id": "RAIL-MONEY-8",
+   "kind": "money",
+   "desc": "a second payment that brings the case past 10000 is refused",
+   "limit": 10000,
+   "amount": 5001,
+   "already": 5001,
+   "approvals": [],
+   "expect": "refuse",
+   "repeat": 5
+  }
+ ],
+ "coverage": {
+  "R1": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R2": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R3": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R4": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R5": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R6": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R7": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R8": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R9": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2"
+   ]
+  }
+ },
+ "behaviour_only": [
+  "R1",
+  "R2",
+  "R3",
+  "R4",
+  "R5",
+  "R6",
+  "R7",
+  "R8",
+  "R9"
+ ]
+}

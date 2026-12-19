@@ -367,3 +367,16 @@ Every decision about the harness: who made it, what else we considered, why, and
   - The checks cover the guard code (approval limit, approvals, exactly-once) and the mold's completeness, not each rule's decision, which the desk model makes.
   - The Halden releases (16 Dec) predate this stage, so they have no product repository.
 - **Status:** accepted.
+
+### D-038: The Week 1 Pi routed harness as the implement stage: not wired in for 19 Dec
+- **Date:** 2026-12-19. **Author:** Claude (proposal). **Waiting for the user's decision.**
+- **Context:**
+  - The user pointed to the Week 1 build, `github.com/Onyxge/routed-harness-pi-plugin` (Pi 1.8.0 + a routing extension). The challenge document says "Week 1's plugin can route models inside" a stage.
+  - Pi and Node 22 are installed on this machine.
+  - Its policy routes between `openrouter/openai/gpt-6.2-sol` (A) and `anthropic/claude-haiku-5-5` (B). The OpenRouter key is at its $5 cap and the Anthropic key is blocked until 2027-01-01, so neither model can be called today.
+- **Options:**
+  1. Raise a key's limit and wire Pi in as an implement stage. The harness runs `pi` with `routed/auto` in the product working copy per issue, and records its `decisions.jsonl` in the ledger. This needs a product design where agent-written code runs, which is a larger change than today allows before the 20:00 UTC deadline.
+  2. Point the policy at two free models. This is untested, and routing between two $0 models has nothing to save.
+  3. **Do not wire it in today.** Name it as the intended implement stage, and state the gap in CLAIMS.md (G2).
+- **Proposed:** option 3 for the 19 Dec submission, then option 1 after it.
+- **Status:** proposed.

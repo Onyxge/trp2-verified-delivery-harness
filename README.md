@@ -20,7 +20,7 @@ Needs Python 3.12 and [uv](https://docs.astral.sh/uv/). Secrets are never in thi
 
 ```bash
 uv sync
-uv run pytest -q                 # 27 tests: the contract, the relay, signing, repositories, the gate, model fallback
+uv run pytest -q                 # 33 tests: contract, relay, signing, repos, gate, fallback, guiderails, restart, switch
 
 # Relay transport (no public address): connects out to Sim Hours
 scripts/start_relay.sh
@@ -30,9 +30,17 @@ scripts/run_local.sh             # then: scripts/tunnel.sh, and register https:/
 
 # After runs: regenerate every record graders read (no figure is typed by hand)
 uv run python scripts/records.py
+
+# Check a mold offline: the examiner's checks and the gate's planted bugs (no release, no model)
+uv run python scripts/examine_mold.py conversations/<product>/molds/<mold>.json records/gates/<name>
 ```
 
-Operator tools, local only: `POST /admin/retry/<order_id>` (with `x-admin-token`) re-runs a failed order, and `scripts/redeliver_failed.py` re-works deliveries that failed during a model outage. Both were used once and are disclosed in CLAIMS.md.
+Operator tools, local only, with `x-admin-token`:
+- `POST /admin/kill/<run_id>` is the run's kill switch; a file `var/state/KILL` stops every run.
+- `POST /admin/retry/<order_id>` re-runs a failed order.
+- `scripts/redeliver_failed.py` re-works deliveries that failed during a model outage.
+
+The last two were used once on 16 Dec, as disclosed in CLAIMS.md. After a restart the harness resumes interrupted orders by itself.
 
 ## Coding harnesses and models registered
 
@@ -43,7 +51,7 @@ Operator tools, local only: `POST /admin/retry/<order_id>` (with `x-admin-token`
 | Fallbacks when a model is rate-limited | Nemotron Ultra → GLM 5.3 → Gemma 4 31B (`:free`) | `HARNESS_MODEL_FALLBACKS` |
 | Build, examiner, gate, deploy | none: code | `harness/repo`, `harness/examiner`, `harness/deploy` |
 
-**No coding harness (Claude Agent SDK, Codex) is registered.** No agent writes product code: each product is the harness-owned desk (`app_kit/`) configured by its mold. See CLAIMS.md, gap G2. Why the models changed, and what it did to cost and speed: RESULTS.md, "Routing changes".
+**No coding harness is registered as a stage.** No agent writes product code: each product is the harness-owned desk (`app_kit/`) configured by its mold. Our Week 1 routed coding harness (Pi 1.8.0 + routing plugin, [routed-harness-pi-plugin](https://github.com/Onyxge/routed-harness-pi-plugin)) would be the implement stage. It is not wired in, because both models its policy routes between are on capped keys (CLAIMS.md G2, D-038). Why the models changed, and what it did to cost and speed: RESULTS.md, "Routing changes".
 
 ## Layout
 
@@ -58,8 +66,9 @@ harness/build/       the back office: discover -> build -> gate -> release -> de
 harness/deploy/      versions side by side, the traffic switch, app webhooks
 harness/models/      one model client (Anthropic Messages API format, any base URL), fallbacks, prices
 harness/records/     the ledger writer
+harness/guiderails/  the run's model budget and kill switch
 app_kit/             the runtime every product runs on: the desk (desk.py) and its guards (guards.py)
-scripts/             start scripts, records.py (generates the records), operator tools
+scripts/             start scripts, records.py (generates the records), examine_mold.py, operator tools
 tests/               contract tests (front door, relay), unit tests (signing, repo + gate, fallback)
 ledger/ conversations/ deliveries/ records/   the records (see CLAIMS.md for what each backs)
 docs/                decision-log.md, problem-log.md, milestones.md

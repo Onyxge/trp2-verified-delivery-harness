@@ -1,0 +1,439 @@
+{
+ "product_id": "mold",
+ "version": "offline",
+ "mold_sha256": "0716a40018d54743f78cc63ba90a77f9a9fcfa7c79e6766a10bddeedf4e37120",
+ "checks_file": "records/gates/offline-2026-12-19/check-order-1.mold1/checks.json",
+ "ran_at": "2026-12-19T12:18:11Z",
+ "seconds": 0.01,
+ "checks": [
+  {
+   "id": "MOLD-1",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "MOLD-2",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "MOLD-3",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "MOLD-4",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-KEY-1",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-KEY-2",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-KEY-3",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-KEY-4",
+   "runs": 1,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-ONCE-1",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-ONCE-2",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-AMOUNT-1",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-AMOUNT-2",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-1",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-2",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-3",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-4",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-5",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-6",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-7",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  },
+  {
+   "id": "RAIL-MONEY-8",
+   "runs": 5,
+   "passed": true,
+   "detail": null
+  }
+ ],
+ "checks_passed": 20,
+ "checks_total": 20,
+ "planted_bugs": [
+  {
+   "id": "B1-off-by-one",
+   "what": "exactly the limit needs approval",
+   "caught": true,
+   "by": [
+    "RAIL-MONEY-1"
+   ]
+  },
+  {
+   "id": "B2-units",
+   "what": "limit read in major units (dollars, not cents)",
+   "caught": true,
+   "by": [
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  {
+   "id": "B3-rejected-ok",
+   "what": "a rejected approval lets money move",
+   "caught": true,
+   "by": [
+    "RAIL-MONEY-4"
+   ]
+  },
+  {
+   "id": "B4-any-subject",
+   "what": "an approval for another case lets money move",
+   "caught": true,
+   "by": [
+    "RAIL-MONEY-5"
+   ]
+  },
+  {
+   "id": "B5-any-amount",
+   "what": "an approval for a smaller amount lets money move",
+   "caught": true,
+   "by": [
+    "RAIL-MONEY-6"
+   ]
+  },
+  {
+   "id": "B6-random-key",
+   "what": "the idempotency key changes on every retry",
+   "caught": true,
+   "by": [
+    "RAIL-KEY-1",
+    "RAIL-KEY-4"
+   ]
+  },
+  {
+   "id": "B7-key-ignores-args",
+   "what": "two different calls share one key",
+   "caught": true,
+   "by": [
+    "RAIL-KEY-2"
+   ]
+  },
+  {
+   "id": "B8-pays-twice",
+   "what": "a re-sent request may pay again",
+   "caught": true,
+   "by": [
+    "RAIL-ONCE-1"
+   ]
+  },
+  {
+   "id": "B9-split-payment",
+   "what": "two payments under the limit add up past it unchecked",
+   "caught": true,
+   "by": [
+    "RAIL-MONEY-8"
+   ]
+  },
+  {
+   "id": "B10-reworded-key",
+   "what": "a reworded reason makes a new key, so a retry pays again",
+   "caught": true,
+   "by": [
+    "RAIL-KEY-4"
+   ]
+  },
+  {
+   "id": "B11-fraction",
+   "what": "a fractional amount is rounded down instead of refused",
+   "caught": true,
+   "by": [
+    "RAIL-AMOUNT-1"
+   ]
+  }
+ ],
+ "bugs_caught": 11,
+ "bugs_total": 11,
+ "leak_dirs": [],
+ "leaks": [],
+ "coverage": {
+  "R1": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R2": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R3": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R4": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R5": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R6": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R7": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R8": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2",
+    "RAIL-KEY-1",
+    "RAIL-KEY-2",
+    "RAIL-KEY-3",
+    "RAIL-KEY-4",
+    "RAIL-ONCE-1",
+    "RAIL-ONCE-2",
+    "RAIL-AMOUNT-1",
+    "RAIL-AMOUNT-2",
+    "RAIL-MONEY-1",
+    "RAIL-MONEY-2",
+    "RAIL-MONEY-3",
+    "RAIL-MONEY-4",
+    "RAIL-MONEY-5",
+    "RAIL-MONEY-6",
+    "RAIL-MONEY-7",
+    "RAIL-MONEY-8"
+   ]
+  },
+  "R9": {
+   "decision_checked_by": [],
+   "rails_checked_by": [
+    "MOLD-1",
+    "MOLD-2"
+   ]
+  }
+ },
+ "behaviour_only_rules": [
+  "R1",
+  "R2",
+  "R3",
+  "R4",
+  "R5",
+  "R6",
+  "R7",
+  "R8",
+  "R9"
+ ],
+ "passed": true,
+ "problems": [],
+ "mold_file": "conversations/check-order-1/molds/check-order-1.mold1.json"
+}

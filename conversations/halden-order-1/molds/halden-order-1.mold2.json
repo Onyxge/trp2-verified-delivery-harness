@@ -1,0 +1,8 @@
+{
+ "client": "Halden Trail",
+ "purpose": "Reads each return/refund ticket, checks the order, and applies Halden Trail's returns policy (R1-R12) to refund, credit, exchange or replace, or ask the customer for missing details. It hands odd cases to Rosa's team, holds any refund or credit above $250 for approval in #refund-approvals, and cites the policy clause in every decision.",
+ "approval": "\n<parameter name=\"limit_minor\">25000",
+ "channel": "refund-approvals",
+ "currency": "USD",
+ "source": "Policy R10; Tom\u00e1s Reyes (finance lead) and Sam Okoro (IT, channel name without '#')"
+}
